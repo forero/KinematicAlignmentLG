@@ -4,11 +4,10 @@ from sklearn.ensemble import RandomForestClassifier
 from imblearn.over_sampling import RandomOverSampler
 from sklearn.model_selection import StratifiedKFold
 from sklearn.metrics import f1_score, classification_report
+import os
 
-suffix = 'final'
 
-
-def evaluate_feature_importances(X, y, feature_names, name, n_splits=5, random_state=42):
+def evaluate_feature_importances(X, y, feature_names, name, directory,n_splits=5, random_state=42):
     cv = StratifiedKFold(n_splits=n_splits, shuffle=True, random_state=random_state)
     importances = []
     f1_macro_scores = []
@@ -50,27 +49,35 @@ def evaluate_feature_importances(X, y, feature_names, name, n_splits=5, random_s
 
     full_report = pd.DataFrame(fold_reports)
 
-    importances_df.to_csv('results/feature_importance_' + name + '.csv', index=False)
-    f1_scores.to_csv('results/f1_scores_' + name + '.csv', index=False)
-    full_report.to_csv('results/full_report_' + name + '.csv', index=False)
+    importances_df.to_csv(directory + '/feature_importance_' + name + '.csv', index=False)
+    f1_scores.to_csv(directory + '/f1_scores_' + name + '.csv', index=False)
+    full_report.to_csv(directory + '/full_report_' + name + '.csv', index=False)
 
 
 def main():
-    df_results = pd.read_pickle('results/cosmo_results_' + suffix + '.pkl')
-    cosmo_params_df = pd.read_csv('cosmo/filtered_cosmologies.csv')
+    suffix = 'final_rev'
 
-    X = cosmo_params_df.drop(columns=['root','notes'])
+    df_results = pd.read_pickle('results/' + suffix + '/cosmo_results.pkl')
+    cosmo_params_df = pd.read_csv('analysis v2/filtered_cosmologies_latex_final.csv', index_col='cosmo')
 
-    variables = ['vrel_tan','vrel_rad']
+    X = cosmo_params_df.drop(columns=['Notes'])
 
-    var_pvalues = [df_results.xs((variable,'Real'), level=('variable','filter'))['pvalue'].values for variable in variables]
+    df_results = df_results.sort_index(level='cosmo', key=lambda x: x.str[1:].astype(int))
 
-    y_vtan = (var_pvalues[1] < 0.05).astype(int)
-    y_vrad = (var_pvalues[2] < 0.05).astype(int)
+    variables = ['vrel_tan', 'vrel_rad']
+
+    filt = 'Real'
+    significant = [df_results.xs((variable,filt), level=('variable','filter'))['significant'].values for variable in variables]
+
+    y_vtan = (significant[0] == True).astype(int)
+    y_vrad = (significant[1] == True).astype(int)
+
+    directory = 'results/' + suffix + '/random_forest_' + filt
+    os.makedirs(directory, exist_ok=True)
+
+    evaluate_feature_importances(X.values, y_vtan, X.columns,'vrel_tan', directory)
+    evaluate_feature_importances(X.values, y_vrad, X.columns,'vrel_rad', directory)
 
 
-    evaluate_feature_importances(X.values, y_vtan, X.columns,'vrel_tan')
-    evaluate_feature_importances(X.values, y_vrad, X.columns,'vrel_rad')
-
-
-main()
+if __name__ == "__main__":
+    main()
